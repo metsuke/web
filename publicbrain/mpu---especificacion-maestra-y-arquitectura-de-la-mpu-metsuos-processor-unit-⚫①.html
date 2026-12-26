@@ -1,0 +1,215 @@
+<!doctype html><html lang=es><meta charset=utf-8><meta content="noindex, nofollow" name=googlebot><meta a ciencia, comunicación, content"construyendo de felicidad, inclusión la name=description plena productividad través videojuegos." y><meta content="width=device-width,initial-scale=1.0" name=viewport><title>Construyendo la plena inclusión a través del videojuego</title><link href=../assets/css/transitions.css id=transition-stylesheet rel=stylesheet><link href=../assets/css/style.css id=main-stylesheet rel=stylesheet><script async id=MathJax-script src=https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js></script><script src=https://metsuke.com/assets/js/efemerides.js></script><body><header><img alt="Logo Metsuke" class=logo src=../assets/img/logo/MetsukeLogo.png><h1>MetsuOS</h1><h2>Construyendo la plena inclusión a través del videojuego</h2></header><?php //include 'blacklist_blocker.php';?><nav><a href=../index.html>Inicio</a><a href=../apps.html>Apps</a><a href=https://metsuke.com/publicbrain/la-biblioteca-del-archivero-del-retro-%F0%9F%9F%A1%E2%91%A2.html>Biblioteca</a><a href=../blog.html>Blog</a><a href=../publicbrain/hemeroteca.html>Hemeroteca</a><a href=../juegos.html>Juegos</a><a href=../kb.html>KB</a><a href=../publicbrain/curso-e-introduccion-tecnica-sobre--mcl-metsuos-context-language-%F0%9F%9F%A1%E2%91%A2.html>MCL</a><a href=../noticias.html>Noticias</a><a href=../novedades.html>Novedades</a><a href=../npl.html>NPL</a><a href=../el-proyecto.html>MetsuOS</a><a href=../publicbrain/index.html>PublicBrain</a><a href=../quiosco/>Quiosco</a><a href=../publicbrain/curso-sobre-spec-driven-development--%F0%9F%9F%A1%E2%91%A2.html>SDD</a><a href=../publicbrain/hemeroteca---turra-news.html>TurraNews</a><a href=../publicbrain/hemereotca---tuxnsec.html>TuxNSec</a><a href=../reportajes.html>Reportajes</a></nav><main><h1>MPU - Especificación Maestra y Arquitectura de la MPU (MetsuOS Processor Unit) ⚫①</h1><p><a class=internal href=../el-proyecto.html>El Proyecto</a><blockquote><p><strong>Proyecto:</strong> MPU (<em>MetsuOS Processor Unit</em>)<p><strong>Enfoque:</strong> Aprendizaje puro — Máquina Virtual / Core Operativo implementado en lenguaje C desde cero.<p><strong>Paradigma:</strong> Arquitectura orientada a flujo de datos (<em>Dataflow</em>), persistencia directa en sistema de ficheros, planificación FIFO y ejecución cooperativa por <em>ticks</em> en cadena de producción (<em>pipeline</em>).</blockquote><h2>1. Introducción: ¿Qué es la MPU y cómo se entiende desde cero?</h2><p>Cuando se diseña una máquina virtual o un microprocesador virtual, el camino habitual consiste en imitar el silicio: registros de 64 bits, una memoria RAM plana llena de bytes, una unidad aritmético-lógica (ALU) y un contador de programa (<code>PC</code>) que avanza dirección por dirección.<p>La <strong>MPU (MetsuOS Processor Unit)</strong> parte de una filosofía distinta. No busca emular hardware tradicional, sino construir un <strong>core operativo</strong> donde:<ul><li><strong>La unidad mínima de información no es un byte en RAM, sino un fichero.</strong><li><strong>La memoria de trabajo no es un array binario, sino un árbol de directorios.</strong><li><strong>El flujo de ejecución no lo marca un puntero rígido, sino el propio movimiento de los ficheros entre carpetas.</strong></ul><h3>La analogía de la fábrica inteligente</h3><p>Para visualizar el sistema sin necesidad de conocimientos previos, basta imaginar una fábrica automatizada:<ol><li>En la entrada existe una <strong>cinta transportadora infinita</strong> (cola FIFO). Cada caja que llega a la cinta es un <strong>Programa</strong>.<li>Cada caja contiene tres bandejas (<code>entrada/</code>, <code>trabajo/</code>, <code>salida/</code>) y una <strong>hoja de ruta</strong> (<code>programa.mul</code>).<li>En la planta trabajan <strong>operarios especializados</strong> (scripts discretos / instrucciones). Cada operario solo sabe realizar una tarea concreta: toma un paquete de su bandeja de entrada, lo procesa y deja el resultado en su bandeja de salida (o lo clasifica hacia varias bandejas si es una instrucción condicional).<li>En lo alto de la planta hay un <strong>jefe de planta</strong> (el Coordinador Global) que emite un pulso periódico (<strong>tick global</strong>). En cada pulso, los $N$ primeros programas activos de la cinta avanzan un paso de forma cooperativa.</ol><p><img alt="Diagrama de la arquitectura general de la MPU (MetsuOS Processor Unit). A la izquierda se muestra la Cola FIFO de programas con slots infinitos, cada uno con las carpetas entrada, trabajo y salida y un archivo script.mul. En el centro, el Coordinador Global (Tick Maestro) itera sobre los N primeros programas activos y despacha ticks por ciclo. A la derecha, el Conjunto de Instrucciones compuesto por scripts discretos (Nodos A, B y C) que reciben una cola de ficheros en entrada/, ejecutan su operación y escriben resultados en salida/, devolviendo el control al finalizar el tick." mos=mos src=https://metsuke.com/assets/img/content-publicbrain/MOS_38098177fbf8896d698c42c01281b061_MD5.jpeg style=view-transition-name:image-hero><pre class=mermaid>flowchart TB
+
+subgraph COORD ["COORDINADOR GLOBAL (Script Superior)"]
+
+C[Emite 1 Tick Global a los N primeros programas activos]
+
+end
+
+
+
+subgraph B1 ["BLOQUE 1: COLA FIFO DE PROGRAMAS (Slots infinitos)"]
+
+direction LR
+
+P1["Slot 1: Programa A<br>(entrada/ | trabajo/ | salida/ | .mul)"]
+
+P2["Slot 2: Programa B<br>(entrada/ | trabajo/ | salida/ | .mul)"]
+
+P3["Slot 3: Programa C<br>(entrada/ | trabajo/ | salida/ | .mul)"]
+
+P4["... ∞ slots"]
+
+P1 --> P2 --> P3 --> P4
+
+end
+
+
+
+subgraph B2 ["BLOQUE 2: CONJUNTO DE INSTRUCCIONES (Scripts Discretos)"]
+
+direction LR
+
+I1["Instrucción A<br>(entrada -> salida)"]
+
+I2{"Instrucción Condicional<br>(entrada -> salida1..salidaN)"}
+
+I3["Instrucción B"]
+
+I4["Instrucción C"]
+
+I1 --> I2
+
+I2 -->|Rama 1| I3
+
+I2 -->|Rama 2..N| I4
+
+end
+
+
+
+C ==>|Tick de Programa| P1
+
+C ==>|Tick de Programa| P2
+
+P1 -.->|Hilo dedicado: Ticks de Nodo| B2</pre><h2>2. Arquitectura General: Los Dos Grandes Bloques</h2><p>La MPU se divide estrictamente en <strong>dos bloques diferenciados</strong>, desacoplados entre sí y orquestados por el <strong>Coordinador Global</strong>:<ol><li><p><strong>Bloque 1 — Cola FIFO de Programas (Almacenamiento y Planificación):</strong> Gestiona la entrada, la vida útil y el espacio de ficheros de cada programa.</p><li><p><strong>Bloque 2 — Conjunto de Instrucciones / Scripts Discretos (Procesamiento):</strong> Equivale al <em>Instruction Set Architecture (ISA)</em> del procesador. Cada instrucción es una unidad independiente que opera sobre carpetas.</p></ol><h3>Regla de Oro del Desacoplamiento</h3><ul><li><p>El <strong>Bloque 1</strong> no sabe <em>cómo</em> se transforman los datos; solo mantiene el orden FIFO y las carpetas.</p><li><p>El <strong>Bloque 2</strong> no sabe <em>de qué programa</em> vienen los datos ni qué ocurrirá después; solo recibe una carpeta de entrada, una o varias carpetas de salida y un <em>tick</em> para trabajar.</p></ul><h2>3. Bloque 1 en Detalle: La Cola FIFO y el Espacio de un Programa</h2><p>El primer bloque funciona como una <strong>cola FIFO</strong> (<em>First In, First Out</em>) con capacidad lógica "infinita" de <em>slots</em>. Cada elemento en la cola representa un <strong>programa completo</strong> y autocontenido en el sistema de archivos.<h3>Estructura de directorios de cada Slot</h3><pre class=mermaid>flowchart LR
+
+ROOT["slot_programa_001/"]
+
+ROOT --> IN["entrada/<br>(Datos de inicio)"]
+
+ROOT --> WORK["trabajo/<br>(Subcarpetas intermedias)"]
+
+ROOT --> OUT["salida/<br>(Resultados finales)"]
+
+ROOT --> MUL["programa.mul<br>(MetsuOS Unit Language)"]
+
+
+
+WORK --> W1["nodo_01_out/"]
+
+WORK --> W2["nodo_02_out1/"]
+
+WORK --> W3["nodo_02_out2/"]</pre><table><thead><tr><th style=text-align:left>Elemento<th style=text-align:left>Función dentro del Slot<tbody><tr><td style=text-align:left><code>entrada/</code><td style=text-align:left>Contiene los ficheros originales que el programa debe procesar.<tr><td style=text-align:left><code>trabajo/</code><td style=text-align:left>Área temporal de datos intermedios. El motor de ejecución crea aquí las subcarpetas necesarias a partir de lo que describe el archivo <code>.mul</code>.<tr><td style=text-align:left><code>salida/</code><td style=text-align:left>Destino final de todos los ficheros una vez han completado el flujo.<tr><td style=text-align:left><code>programa.mul</code><td style=text-align:left>Script en <strong>MetsuOS Unit Language</strong> que describe la secuencia y bifurcaciones de instrucciones a ejecutar.</table><h3>Ciclo de vida de un Programa (Slot)</h3><p>Un programa atraviesa cuatro estados bien definidos desde que entra en la MPU hasta que se considera finalizado:<pre class=mermaid>stateDiagram-v2
+
+[*] --> EnColaFIFO : "I"ngreso de slot (entrada/ + .mul)
+
+EnColaFIFO --> Activo : Entra en los N primeros programas activos
+
+Activo --> Preparacion : Lectura de .mul y creación de subcarpetas en trabajo/
+
+Preparacion --> Ejecutando : Lanza hilo dedicado y recibe ticks globales
+
+Ejecutando --> Ejecutando : Ticks de nodo mueven ficheros entre carpetas
+
+Ejecutando --> Finalizado : Todos los ficheros de entrada/ están en salida/
+
+Finalizado --> [*]</pre><ul><li><strong>Criterio exacto de finalización:</strong> El programa termina única y exclusivamente cuando <strong>todos los ficheros</strong> que estaban originalmente en <code>entrada/</code> han atravesado el grafo de instrucciones y residen procesados dentro de <code>salida/</code>.</ul><p><img alt="Diagrama ampliado de un slot dentro de la Cola FIFO de programas de la MPU. Contiene el archivo programa.mul con la secuencia de operaciones y el controlador que ejecuta un tick por instrucción, junto con tres carpetas en flujo secuencial: entrada/ para archivos iniciales, trabajo/ con subcarpetas por instrucción para datos intermedios y salida/ para los archivos totalmente procesados. Incluye la condición de fin: el programa termina cuando todos los ficheros procesados llegan a salida/." mos=mos src=https://metsuke.com/assets/img/content-publicbrain/MOS_4ec55b8ba734e22679b7ae303753e5b7_MD5.jpeg style=view-transition-name:image-hero><h2>4. Bloque 2 en Detalle: El Conjunto de Instrucciones (Scripts Discretos)</h2><p>La segunda mitad de la MPU constituye su <strong>Instruction Set Architecture (ISA)</strong>. En lugar de opcodes binarios (<code>ADD</code>, <code>MOV</code>, <code>JMP</code>), las instrucciones son <strong>scripts discretos</strong> que operan sobre el sistema de ficheros.<h3>Anatomía de una Instrucción</h3><p>Cada nodo de instrucción activo mantiene una estructura lógica muy clara:<ol><li><strong>Carpeta de entrada asignada:</strong> Donde llegan los ficheros que debe procesar.<li><strong>Cola interna de ficheros:</strong> Lista de los ficheros de entrada que le han sido asignados y están pendientes de procesamiento.<li><strong>Una o múltiples carpetas de salida:</strong> <code>salida/</code> para instrucciones secuenciales, o <code>salida1/</code>, <code>salida2/</code>, ..., <code>salidaN/</code> para instrucciones condicionales.</ol><pre class=mermaid>flowchart LR
+
+subgraph EXT_IN ["Origen"]
+
+F["Ficheros en<br>carpeta de entrada"]
+
+end
+
+
+
+subgraph NODO ["Script Discreto (Instrucción MPU)"]
+
+Q["Cola interna de<br>ficheros asignados"]
+
+PROC["Ejecución por Tick:<br>Procesa paquete de N ficheros"]
+
+Q --> PROC
+
+end
+
+
+
+subgraph EXT_OUT ["Destino"]
+
+O1["carpeta salida1/"]
+
+O2["carpeta salida2/"]
+
+ON["carpeta salidaN/"]
+
+end
+
+
+
+F --> Q
+
+PROC --> O1
+
+PROC --> O2
+
+PROC --> ON
+
+PROC -.->|Devuelve el control inmediatamente| TICK["Controlador de Programa"]</pre><h3>El contrato del <em>Tick</em> (Ejecución Cooperativa)</h3><p>Para garantizar que ningún script bloquee el resto de la máquina virtual:<ul><li>La instrucción no corre en un bucle infinito por su cuenta.<li><strong>Por cada <em>tick</em> que recibe</strong>, procesa únicamente el <strong>paquete correspondiente</strong> (el número de ficheros asignado a ese <em>tick</em>).<li>Deposita el resultado en su carpeta de salida asignada.<li><strong>Devuelve el control</strong> inmediatamente al hilo de su programa.</ul><h2>5. El Lenguaje <code>.mul</code> (MetsuOS Unit Language)</h2><p>Un programa <code>.mul</code> describe la secuencia de operaciones que deben realizarse con los datos desde <code>entrada/</code> hasta <code>salida/</code>.<h3>Topología y Condicionales Paralelos</h3><p>El sistema no se limita a cadenas lineales. Un script <code>.mul</code> puede incluir <strong>instrucciones condicionales</strong> que enrutan los ficheros hacia dos salidas paralelas (<code>salida1</code> y <code>salida2</code>) o incluso múltiples salidas (<code>salida1 ... salidaN</code>).<pre class=mermaid>flowchart TD
+
+IN[("entrada/<br>(Datos iniciales)")] --> I1["Instrucción 1<br>(Preparación / Limpieza)"]
+
+I1 --> T1["trabajo/nodo_01_out/"]
+
+T1 --> C{"Instrucción Condicional<br>(Clasificador)"}
+
+
+
+C -->|Condición A| S1["trabajo/salida1/"]
+
+C -->|Condición B| S2["trabajo/salida2/"]
+
+C -->|Condición N| SN["trabajo/salidaN/"]
+
+
+
+S1 --> I2["Instrucción 2"]
+
+S2 --> I3["Instrucción 3"]
+
+SN --> I4["Instrucción 4"]
+
+
+
+I2 --> OUT[("salida/<br>(Resultado final)")]
+
+I3 --> OUT
+
+I4 --> OUT</pre><h3>Creación Dinámica de Carpetas y Motor Dirigido por Datos</h3><p>Cuando el sistema de ejecución carga un programa <code>.mul</code>:<ol><li><strong>Pre-creación de infraestructura:</strong> Analiza la lista de instrucciones del <code>.mul</code> y crea dentro de <code>trabajo/</code> todas las subcarpetas de enlace necesarias.<li><p><strong>El movimiento de ficheros dirige el flujo:</strong> El sistema no pregunta <em>"¿qué línea toca ahora?"</em>, sino que envía <em>ticks</em> a todos los nodos activos del programa.</p><li><p>Si un nodo <strong>tiene ficheros</strong> en su carpeta de entrada $\rightarrow$ procesa su paquete y los empuja a la siguiente carpeta.</p><li>Si un nodo <strong>no tiene ficheros</strong> en su carpeta de entrada $\rightarrow$ no realiza trabajo útil y devuelve el control al instante.</ol><p><img alt="Diagrama del flujo de datos y bifurcación condicional en un programa .mul. Los ficheros salen de la carpeta entrada/, pasan por el Nodo de Instrucción A y llegan a un Nodo Condicional que los divide hacia múltiples carpetas paralelas (salida1/, salida2/, salidaN/). Cada rama es procesada de forma independiente por su propio script discreto (Nodos B, C y N) hasta converger todos los ficheros procesados en la carpeta de salida final (salida/)." mos=mos src=https://metsuke.com/assets/img/content-publicbrain/MOS_80d5fe9aaf771eb8b8bac7d162bfebdb_MD5.jpeg style=view-transition-name:image-hero><h2>6. Modelo de Ejecución: Coordinador, Hilos y Jerarquía de <em>Ticks</em></h2><p>Para que múltiples programas y múltiples instrucciones avancen casi en paralelo como una <strong>cadena de producción</strong>, la MPU implementa una jerarquía de <strong>dos niveles de <em>ticks</em></strong>.<pre class=mermaid>sequenceDiagram
+
+participant C as Coordinador Global
+
+participant P1 as Programa 1 (Hilo)
+
+participant P2 as Programa 2 (Hilo)
+
+participant N1 as Nodo Inst. 1
+
+participant N2 as Nodo Inst. 2
+
+participant N3 as Nodo Inst. 3
+
+
+
+loop Cada Tick Global
+
+C->>P1: Tick de Programa
+
+activate P1
+
+P1->>N1: Tick de Nodo
+
+N1-->>P1: Devuelve control (ficheros -> salida1)
+
+P1->>N2: Tick de Nodo
+
+N2-->>P1: Devuelve control (ficheros -> salida2)
+
+P1->>N3: Tick de Nodo
+
+N3-->>P1: Devuelve control (ficheros -> salida/)
+
+deactivate P1
+
+
+
+C->>P2: Tick de Programa
+
+activate P2
+
+P2->>N1: Tick de Nodo
+
+N1-->>P2: Devuelve control
+
+deactivate P2
+
+end</pre><h3>Nivel 1: Coordinador Global</h3><ul><li>Mantiene una ventana de los <strong>$N$ primeros programas activos</strong> de la pila/cola FIFO.<li>En cada ciclo global, itera sobre esos $N$ programas y ejecuta un paso (<em>tick</em> global) en cada uno.</ul><h3>Nivel 2: Hilo por Programa</h3><ul><li>Cada programa activo lanza un <strong>hilo</strong> dedicado.<li>Ese hilo itera sobre todos los <strong>nodos de instrucción activos</strong> definidos para ese programa.<li>En cada nodo, emite un <strong>tick de proceso</strong>, logrando que los datos avancen por todas las etapas del <em>pipeline</em> de forma escalonada y concurrente.</ul><p><img alt="Diagrama del ciclo de ejecución jerárquico en tres niveles de la MPU. Nivel 1: Script Coordinador Global que itera sobre los N primeros programas activos en cada tick global. Nivel 2: Hilo de Programa (.mul) independiente por programa activo, que itera sobre todos sus nodos de instrucción activos. Nivel 3: Nodo de Instrucción Discreto que procesa un lote de ficheros de su carpeta de entrada, guarda los resultados en su carpeta de salida y devuelve el control al hilo para avanzar como una cadena de montaje en paralelo." mos=mos src=https://metsuke.com/assets/img/content-publicbrain/MOS_19ba29eb9ca8192e346a611d18945f3d_MD5.jpeg style=view-transition-name:image-hero><h2>7. Comparativa: Hardware Tradicional vs. MPU</h2><table><thead><tr><th style=text-align:left>Concepto de Arquitectura<th style=text-align:left>Procesador de Hardware Tradicional<th style=text-align:left>MPU (<em>MetsuOS Processor Unit</em>)<tbody><tr><td style=text-align:left><strong>Unidad de datos</strong><td style=text-align:left>Bits / Bytes en registros y RAM<td style=text-align:left>Ficheros completos en disco<tr><td style=text-align:left><strong>Memoria de trabajo</strong><td style=text-align:left>Direcciones numéricas en RAM<td style=text-align:left>Carpetas (<code>entrada/</code>, <code>trabajo/</code>, <code>salida/</code>)<tr><td style=text-align:left><strong>Programa ejecutable</strong><td style=text-align:left>Archivo binario compilado<td style=text-align:left><em>Slot</em> FIFO (carpetas + script <code>.mul</code>)<tr><td style=text-align:left><strong>Instruction Set (ISA)</strong><td style=text-align:left>Opcodes binarios (<code>ADD</code>, <code>SUB</code>, <code>MOV</code>)<td style=text-align:left>Scripts discretos (<code>entrada</code> $\rightarrow$ <code>salida1..N</code>)<tr><td style=text-align:left><strong>Program Counter (PC)</strong><td style=text-align:left>Registro que apunta a la siguiente instrucción<td style=text-align:left>El flujo real de movimiento de ficheros entre carpetas<tr><td style=text-align:left><strong>Reloj (Clock)</strong><td style=text-align:left>Pulsos eléctricos de alta frecuencia<td style=text-align:left><em>Tick</em> global del Coordinador + <em>ticks</em> de nodo<tr><td style=text-align:left><strong>Salto condicional</strong><td style=text-align:left><code>JMP</code> / <code>JE</code> / <code>JNE</code> modificando el <code>PC</code><td style=text-align:left>Enrutamiento de ficheros a <code>salida1</code>, <code>salida2</code>... <code>salidaN</code><tr><td style=text-align:left><strong>Paralelismo / Pipeline</strong><td style=text-align:left>Etapas físicas (Fetch, Decode, Execute...)<td style=text-align:left>Hilos por programa ejecutando nodos activos en cadena<tr><td style=text-align:left><strong>Finalización (<code>HALT</code>)</strong><td style=text-align:left>Instrucción de parada o retorno al SO<td style=text-align:left>Todos los ficheros de <code>entrada/</code> han llegado a <code>salida/</code></table><h2>8. Principios Invariantes para la Implementación en C</h2><p>Cuando se traslade este diseño a código C desde cero, la implementación debe respetar cinco reglas invariantes:<ol><li><p><strong>Desacoplamiento total entre bloques:</strong> El código de la cola FIFO de programas (Bloque 1) no debe contener lógica de transformación de ficheros (Bloque 2).</p><li><p><strong>Cooperación estricta por <em>tick</em>:</strong> Toda instrucción debe devolver el control tras procesar el lote de ficheros asignado a su <em>tick</em>, manteniendo su estado mediante su cola interna y su carpeta de entrada.</p><li><p><strong>Topología generada desde <code>.mul</code>:</strong> Ninguna subcarpeta intermedia debe estar escrita a fuego (<em>hardcoded</em>) en el motor en C; debe crearse a partir de las instrucciones declaradas en <code>programa.mul</code>.</p><li><p><strong>Concurrencia limpia por programa:</strong> Cada programa activo encapsula la iteración de sus nodos en su propio hilo controlador, permitiendo que el Coordinador Global solo tenga que gestionar la ventana de los $N$ programas activos.</p><li><p><strong>Verificación de cierre basada en datos:</strong> El criterio de salida de un programa de la cola de activos se evalúa comprobando que no quedan ficheros pendientes en <code>entrada/</code> ni en <code>trabajo/</code>, y que el conjunto procesado reside en <code>salida/</code>.</p></ol><h2>One More Thing</h2><p><img alt="Un escenario de retrocomputación del siglo 24" mos=mos src=https://metsuke.com/assets/img/content-publicbrain/MOS_3f28ddd6b87f618984bc33b2f965ca5b_MD5.jpeg style=view-transition-name:image-hero><p>¡Desbloquea el poder de <a class=internal href=../publicbrain/creando-metsuos-⚫①.html>MetsuOS</a> y descubre que la privacidad y la seguridad son la clave para desencadenar tu verdadero potencial en línea!<h2>Contenido registrado en Safe Creative</h2><center><a href=https://www.safecreative.org/user/0801120040408><img alt="Logo Safe Creative" style="border:2px solid red" title="Safe Creative #0801120040408" src=https://resources.safecreative.org/user/0801120040408/label/standard-male-150></a><br> <a href=https://www.safecreative.org/?ref5mjalg>¡Usa el código de promocional 7ZYM4Z y ahorrate unos eurillos en tu suscripcion de Safe Creative!</a> </center><h2>MetsuOS Needs You!</h2><p>Apoyanos en este proyecto difundiendolo en tus redes, o mejor, <a href="https://paypal.me/RaulCarrilloGarrido?country.x=ES&locale.x=es_ES">haznos una donación a la cuenta paypal</a> para poder dedicar más tiempo y recursos a el. No olvides comentarnos que parete te interesa más junto con tu donación.<p>En este momento, además de mantener los servicios, estoy centrado en crear la siguiente iteración del software que me permite hacer todo esto y creando una biblioteca personal física para poder contrastar contenido.<p><strong><iframe allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" src="https://www.youtube.com/embed/YzVVC3I4chY?si=_iJJ4ajT9AqZB62s" title="YouTube video player" allowfullscreen frameborder=0 height=640 referrerpolicy=strict-origin-when-cross-origin width=100%></iframe></strong><h2>Sobre el sistema de validez de un contenido en MetsuOS</h2><p>Empezando a incorporar los niveles de validación de un contenido (también llamada sabiduría o niveles de conocimiento) ⚫🔴 🟡 🟢 🔵⚪ ¿Qué són?<ul><li>⚫① - Dark1 - Conocimiento en Bruto. Modo Cuñao, hablo pero no puedo respaldarlo.<li>🔴② - <a class=internal href=../publicbrain/rojo2--🟡③.html>Rojo2</a> - Conocimiento Impulsivo, pasional, "lo mio es lo correcto".<li>🟡③ - Yellow3 - Conocimiento Crítico: se comienza a explorar el hecho de que pueda haber otras perspectivas.<li>🟢④ - Green4 - Conocimiento Natural: Surge al comprender la naturaleza de la realidad y del ser humano en una materia.<li>🔵⑤ - Blue5 - Conocimiento Científico: Supone la suma de las fases anteriores aplicando el rigor de lo descubierto por la ciencia hasta ahora, sin caer en la -anticientífica- "opinión científica/opinión de expertos".<li>⚪⑥ - Light6 Conocimiento Consolidado: Se alcanza al integrar todo lo anterior desde una perspectiva empática y asumiendo una verdad probabilística dinámica dependiente del contexto.</ul><h3>Sobre la categorización de los tipos de conocimiento</h3><ul><li>Conocimiento Gnoseológico: ⚫① 🔴② 🟡③ 🟢④<li>Conocimiento Epistemológico: 🔵⑤<li>Conocimiento Metsukeológico: ⚪⑥</ul><p>La Metsukeología (de Metsuke vision global y logos conocimiento) es la ciencia que estudia el conocimiento como un conjunto potencial de conocimiento del que podemos obtener, procesar o percibir partes concretas dentro de un marco contextual específico, y cuyo contexto general real está muy por encima de lo que somos capaces, como especie, de percibir, procesar e integrar de forma completa (definición en progreso).<p>La Metsucología (de Metsu aniquilación - en este contexto en forma de colapso - , logos conocimiento) es la ciencia que estudia como extraemos verdades percibidas - colapsadas - como conocimiento desde nuestra perspectiva real (tanto epistemológico como gnoseológico) al tomar una parte específica del conocimiento metsukeológico potencial enmarcado en un contexto concreto, obligando a colapsar el conocimiento potencial en conocimiento específico (definición en progreso).<h3>Mas sobre el contexto</h3><p>DISCLAIMER: Mi consideración de anticientífico respecto al consenso científico es una hipotesis de trabajo propia, que supone que toda asignación de validez, incluso aquella derivada de la conclusión por acumulación de evidencia NO debe ser supeditada a debate, ni acuerdo, debe ser algo probabilistico sin intervención del ego humano. Podría estar equivocado y, en este punto, es donde se aplicaría entonces ese mismo consenso que ahora considero no valido (incluso dañino)<p>Existen indicadores para algunas cuestiones adicoinales como los siguientes:<ul><li>🌐 - Contenido Externo sobre cuya validez/validación no tenemos control (usualmente enlaces que salen de #MetsuOS)<li>⚖️ - Analisis<ul><li>⚖️📚 - Análisis Bibligráfico<li>⚖️🔬 - Análisis Científico<li>⚖️🏛️ - Análisis Estructural<li>⚖️🧠 - Análisis Filosófico</ul><li>📖 - Referencia<ul><li>📖📚 - Referencia Bibliográfica / Libro<li>📖🔬- Referencia Científica / Paper<li>📖🏛️ - Referencia Estructural<li>📖🧠 - Referencia Filosófica</ul><li>🔍️- Paradigma</ul><p>Cuando hablamos de un contenido que incluye un texto que hace referencia a otro.<ul><li>🔴②-🌐🟡③ - Nivel del contenido del documento Rojo2, nivel del contenido externo del que habla el documento Yellow3.<li>🔴②-⚖️📚 🔴② - Nivel del contenido del documento Rojo2, en base a análisis bibliográfico nivel Rojo2</ul><p>También aplicaremos el <a class=internal href=../publicbrain/sistema-de-fiabilidad-de-fuentes-y-credibilidad-de-contenidos-de-la-otan-🔴②.html>Sistema de fiabilidad de fuentes y credibilidad de contenidos de la OTAN 🔴②</a>, este sistema incluye una valoración de la fiabilidad de la fuente de A a F (siendo A la de mayor fiabilidad) y una varloración de credibilidad del contenido de 1 a 6 (siendo 1 la mayor credibilidad).<p>En MetsuOS la agregaremos al final uniendo amos valores como si fuera una coordenada. Por ejemplo: ⚫①-D4 o 🟡③-B2. Esto ayudarña a contextualizar la información sobre la solidez del conocimiento al que se hace referencia en cada momento.<p>Hay que tener en cuenta que, cuando hay elementos subjetivos o parcialmente subjetivos, el punto de referencia seré yo mismo. Quizá más adelante pueda objetivizar esto más (seria lo deseable), pero en tanto no tenga herramientas que me lo permitan, debo ceñirme al principio de honestidar intelectual, y esperar que mis sesgos dañen lo menos posible la información (en parte este es el nudo gordiano que pretendo resolver, y por ello es dificil resolverlo a priori).<p>Así de forma resumida, podríamos decir que esta definición es nivel 🔴② (Rojo2 xD) ¿Crees que me dejo algo? Si es así por favor ayudame a mejorarlo <a href=https://twitter.com/metsuke>contactándome a través de X (Twitter) en mi cuenta, @metsuke 🌐</a><p>Consulta la versión completa de la descripcion en <a class=internal href=../publicbrain/⚫🔴🟡🟢🔵⚪-🔴②-un-poco-mas-de-detalle.html>⚫🔴🟡🟢🔵⚪ (🔴②) Un poco más de detalle</a><ul><li><b>Información IA: </b>Generado asistido por IA (Gemini, Raul Carrillo aka Metsuke). Supervisado por Humano.<li><b>Ultima Modificación: </b>2026-12-22 20:32:10.291000+00:00<li><b>Versión Documento: </b>0.2.3</ul></main><footer><p>© 2018-2026 <a href=https://www.linkedin.com/in/raulcarrillo/>Raúl Carrillo Garrido</a>. Todos los derechos reservados.</footer><script src=https://metsuke.com/assets/js/lang.js></script><script>window.onload=function(){getLanguagePreferences()};</script><script src=https://metsuke.com/assets/js/counter_20260409.js></script><script type=module>import mermaid from"https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.mjs";
+//import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11.11.0/dist/mermaid.esm.mjs'
+mermaid.initialize({useMaxWidth:!0,startOnLoad:!0,theme:`base`,themeVariables:{primaryColor:`#000000`,primaryTextColor:`#ffffff`}});function optimizeMermaidSVG(){}
+// Ejecutar después del renderizado
+mermaid.initialize({startOnLoad:!0,flowchart:{diagramPadding:8,useMaxWidth:!0}});
+// Hook post-renderizado
+const originalParse=mermaid.parse;mermaid.parse=function(){return originalParse.apply(this,arguments).then(()=>{
+//setTimeout(optimizeMermaidSVG, 50);
+})};</script>
